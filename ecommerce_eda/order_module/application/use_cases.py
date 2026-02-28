@@ -2,6 +2,7 @@
 from decimal import Decimal
 from uuid import uuid4
 from loguru import logger
+from order_module.infrastructure.sqlite_repository import OrderRepository
 from order_module.domain.entities import Order
 from order_module.domain.events import OrderPlacedEvent
 from order_module.application.ports.event_publisher_port import EventPublisher
@@ -9,13 +10,9 @@ from order_module.application.ports.event_publisher_port import EventPublisher
 
 class PlaceOrderUseCase:
     def __init__(
-        self,
-        stream_publisher: EventPublisher,   # concrete tip yok
-        pubsub_publisher: EventPublisher,
+        self, repository:OrderRepository
     ) -> None:
-        self._stream_publisher = stream_publisher
-        self._pubsub_publisher = pubsub_publisher
-
+        self.repo=repository
     def execute(
         self,
         customer_id: str,
@@ -39,11 +36,7 @@ class PlaceOrderUseCase:
             total_price=quantity * price,
         )
 
-        # Kritik olan önce — başarısız olursa bildirim gönderilmez
-        self._stream_publisher.publish(event)
-
-        # Stream başarılıysa bildirim gönder
-        self._pubsub_publisher.publish(event)
+        self.repo.save(order=order,event=event)
 
         logger.info("Order placed", order_id=str(order.order_id))
         return order

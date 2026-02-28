@@ -1,4 +1,5 @@
 from dataclasses import dataclass,field
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 from shared_kernel.events import BaseEvent
@@ -6,7 +7,7 @@ from shared_kernel.events import BaseEvent
 
 @dataclass(frozen=True)
 class OrderPlacedEvent(BaseEvent):
-    order_id: UUID = field(default=uuid4)
+    order_id: UUID = field(default_factory=uuid4)
     customer_id: str = field(default="")
     product_id:str = field(default="")
     quantity:int = field(default=0)
@@ -23,3 +24,14 @@ class OrderPlacedEvent(BaseEvent):
         }
         )
         return base
+    
+    @classmethod
+    def from_dict(cls, data: dict) -> "OrderPlacedEvent":
+        return cls(
+            order_id=UUID(data["order_id"]),
+            customer_id=data["customer_id"],
+            product_id=data["product_id"],
+            quantity=int(data["quantity"]),
+            total_price=Decimal(data["total_price"]),
+        )
+        

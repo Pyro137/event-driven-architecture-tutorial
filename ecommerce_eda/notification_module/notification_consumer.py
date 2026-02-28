@@ -5,19 +5,26 @@ from loguru import logger
 
 class NotificationService:
     def __init__(self,redis_client: redis.Redis):
-        self.channel="orders:notifications"
         self.pubsub=redis_client.pubsub()
-        self.pubsub.subscribe(self.channel)
+        self.pubsub.subscribe(
+            "orders:notifications",
+            "inventory:reserved"
+        )
     
-    def handle(self,message):
+        
+    def handle(self, message) -> None:
         if message["type"] != "message":
             return
         data = json.loads(message["data"])
-        order_id=data["order_id"]
-        customer_id=data["customer_id"]
+        event_type = data["event_type"]
+
+        if event_type == "OrderPlacedEvent":
+            logger.info(f"Sipariş alındı: {data['order_id']} - müşteri: {data['customer_id']}")
+        elif event_type == "InventoryReservedEvent":
+            logger.info(f"Stok rezerve edildi: {data['product_id']} - depo: {data['warehouse_id']}")
+        else:
+            logger.warning(f"Bilinmeyen event: {event_type}")
         
-        logger.info(f"Notification sent to {customer_id} for order {order_id}")
-    
     def run(self):
         logger.info(f"Notification service started")
         while True:

@@ -1,13 +1,20 @@
-import redis
 from loguru import logger
+import redis
+
+from inventory_module.domain.events import InventoryReservedEvent
+from stock_module.domain.events import StockReservedEvent
+from order_module.application.ports.event_publisher_port import EventPublisher
 
 
-class StockService:
-    def __init__(self, redis_client: redis.Redis) -> None:
+class InventoryService:
+    def __init__(self, redis_client: redis.Redis, stream_publisher: EventPublisher, pubsub_publisher:EventPublisher) -> None:
         self._client = redis_client
-        self._stream = "orders:placed"
-        self._group = "stock_service_group"
-        self._consumer = "stock_consumer_1"
+        self._stream_publisher = stream_publisher
+        self.pubsub_publisher=pubsub_publisher
+        self._stream = "stock:reserved"
+        self._group = "inventory_service_group"
+        self._consumer = "inventory_consumer_1"
+        self._reservations = {}
         self._ensure_group()
 
     def _ensure_group(self) -> None:
@@ -18,7 +25,6 @@ class StockService:
                 id="0",
                 mkstream=True,
             )
-            logger.info("Consumer group created", group=self._group)
         except Exception as exc:
             if "BUSYGROUP" in str(exc):
                 logger.debug("Consumer group already exists", group=self._group)
@@ -26,16 +32,29 @@ class StockService:
                 raise
 
     def _handle(self, fields: dict) -> None:
-        order_id = fields["order_id"]
-        product_id = fields["product_id"]
-        quantity = int(fields["quantity"])
+        event = StockReservedEvent.from_dict(fields)
+
+        self._reservations[str(event.order_id)] = {
+            "product_id": event.product_id,
+            "quantity": event.quantity,
+            "warehouse_id": "warehouse_1",
+        }
+
+        inventory_event = InventoryReservedEvent(
+            order_id=event.order_id,
+            product_id=event.product_id,
+            quantity=event.quantity,
+            warehouse_id="warehouse_1",
+        )
+
+        self._stream_publisher.publish(inventory_event)
+        self.pubsub_publisher.publish(inventory_event)
         logger.info(
-            f"Stock reducing: {product_id} -{quantity} for order {order_id}"
+            f"Inventory reserved: {event.product_id} for order {event.order_id}"
         )
 
     def run(self) -> None:
-        logger.info("StockService started", stream=self._stream)
-
+        logger.info("InventoryService started", stream=self._stream)
         while True:
             response = self._client.xreadgroup(
                 groupname=self._group,
@@ -44,7 +63,6 @@ class StockService:
                 count=10,
                 block=2000,
             )
-
             if not response:
                 continue
 
