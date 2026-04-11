@@ -16,6 +16,7 @@ class RedisPubSubPublisher(EventPublisher):
             "StockReservedEvent":  "stock:reserved",
             "InventoryReservedEvent": "inventory:reserved",
         }
+        
     def publish(self,event:BaseEvent):
         channel=self.STREAM_ROUTES.get(event.event_type)
         if not channel:
